@@ -90,8 +90,14 @@ integration tests is yours. A test-driven (TDD) approach is encouraged.
 
 ## Using Git
 
-The provided project is a Git repository with a `main` branch. Follow a git flow approach. How you use Git is an
-important part of the assessment.
+The provided project is a Git repository with a `main` branch.
+
+1. **Fork** this repository to your own GitHub account.
+2. Work on your fork following a **git flow** approach (e.g. a `develop` branch, `feature/*` branches, meaningful commits).
+3. When you are done, open a **Pull Request** from your fork to the `main` branch of our repository.
+   Use the PR description to summarize what you did, your technical choices, and anything you would improve with more time.
+
+How you use Git (branching, commit history, PR quality) is an important part of the assessment.
 
 ## Deliverables
 
