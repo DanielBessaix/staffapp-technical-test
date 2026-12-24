@@ -16,3 +16,8 @@ read them before changing anything. Key points:
 Reusable prompts are in [`.github/prompts`](.github/prompts), a review agent in
 [`.github/agents`](.github/agents) and skills in [`.github/skills`](.github/skills). Use the `finding` skill
 (`/finding`) to log anything to handle later in [`notes/finding.md`](notes/finding.md).
+
+Features are specified with [OpenSpec](https://github.com/Fission-AI/OpenSpec) before being coded: specs live in
+[`openspec/specs`](openspec/specs), changes in [`openspec/changes`](openspec/changes), the project context in
+[`openspec/config.yaml`](openspec/config.yaml) and the workflow skills in [`.agents/skills`](.agents/skills). Start a
+change with `/openspec-propose "<idea>"`, implement it with `/openspec-apply-change`, then archive it.
