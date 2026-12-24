@@ -6,6 +6,9 @@ The full, authoritative instructions live in [`.github/copilot-instructions.md`]
 read them before changing anything. Key points:
 
 - Read [`candidate-brief.md`](candidate-brief.md) (the need) and [`README.md`](README.md) (setup) first.
+- Keep it simple (KISS): code must be readable by a human first. Choose the most straightforward solution that meets
+  the rules, with explicit names and short methods. Avoid clever tricks, speculative abstractions and extra layers or
+  patterns that no current need justifies.
 - Build and test with the wrapper: `./mvnw -B clean test` (Docker required for Testcontainers).
 - Multi-tenancy and role checks are non-negotiable: scope every query by `CurrentEstablishment.getId()`, check it
   against the token's `establishment_id`, and restrict planning to `ROLE_MANAGER`.
