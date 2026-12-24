@@ -1,0 +1,39 @@
+schema: spec-driven
+
+context: |
+  Language: English
+  All artifacts must be written in English.
+  Keep OpenSpec structural headings and SHALL/MUST keywords in English.
+
+  Project: Housekeeping API, a multi-tenant Spring Boot 4.1 / Java 21 REST API managing the cleaning tasks of
+  campsites (PostgreSQL 17, Flyway, JWT resource server, Testcontainers). The need is in candidate-brief.md and the
+  conventions in .github/copilot-instructions.md: follow them.
+  Every spec must state its tenant isolation (scoped by the current establishment, other establishments answer 404),
+  the roles allowed (STAFF / MANAGER), the HTTP status codes, and the rejected cases as scenarios.
+  Tasks must be test-first, include a new Flyway migration for any schema change, and end with
+  `./mvnw -B clean test` and an update of NOTES.md.
+githubCopilot:
+  cloudAgent: true
+skillsScope: project
+
+# Per-artifact rules (optional)
+# Add custom rules for specific artifacts.
+# Example:
+#   rules:
+#     proposal:
+#       - Keep proposals under 500 words
+#       - Always state what is out of scope
+#     tasks:
+#       - Break tasks into chunks of max 2 hours
+
+# Per-operation guidance (optional)
+# Add advisory guidance for how apply and archive work should be conducted.
+# This is separate from artifact rules above.
+# Example:
+#   operations:
+#     apply:
+#       guidance:
+#         - Keep test summaries concise
+#     archive:
+#       guidance:
+#         - Summarize the archive outcome before finishing

@@ -2,3 +2,8 @@ target/
 *.log
 .idea
 .DS_Store
+
+# Share only the team VS Code settings
+.vscode/*
+!.vscode/settings.json
+!.vscode/extensions.json
