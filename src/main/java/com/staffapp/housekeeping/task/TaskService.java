@@ -4,16 +4,24 @@ import com.staffapp.housekeeping.room.RoomRepository;
 import com.staffapp.housekeeping.staff.Staff;
 import com.staffapp.housekeeping.staff.StaffRepository;
 import com.staffapp.housekeeping.web.InvalidFieldException;
+import com.staffapp.housekeeping.web.PageResponse;
 import com.staffapp.housekeeping.web.ResourceNotFoundException;
 import java.time.Clock;
 import java.time.LocalDate;
 import java.time.temporal.ChronoUnit;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Sort;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 @Service
 public class TaskService {
+
+    private static final int MAX_PAGE_SIZE = 100;
+
+    private static final Sort LIST_ORDER = Sort.by(
+            Sort.Order.desc("scheduledOn"), Sort.Order.asc("room.number"), Sort.Order.asc("id"));
 
     private final TaskRepository taskRepository;
     private final RoomRepository roomRepository;
@@ -65,6 +73,24 @@ public class TaskService {
     @Transactional(readOnly = true)
     public TaskResponse findById(Long establishmentId, Long taskId) {
         return TaskResponse.from(findTask(taskId, establishmentId));
+    }
+
+    /**
+     * Lists the tasks of an establishment, optionally of one day and/or one status, most recent day first, then by
+     * room number.
+     */
+    @Transactional(readOnly = true)
+    public PageResponse<TaskResponse> list(Long establishmentId, LocalDate date, TaskStatus status, int page,
+            int size) {
+        if (page < 0) {
+            throw new InvalidFieldException("page", "must be 0 or more");
+        }
+        if (size < 1 || size > MAX_PAGE_SIZE) {
+            throw new InvalidFieldException("size", "must be between 1 and " + MAX_PAGE_SIZE);
+        }
+        var pageRequest = PageRequest.of(page, size, LIST_ORDER);
+        return PageResponse.from(taskRepository.search(establishmentId, date, status, pageRequest)
+                .map(TaskResponse::from));
     }
 
     private Task findTask(Long id, Long establishmentId) {
