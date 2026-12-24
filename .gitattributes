@@ -1,0 +1,4 @@
+# Shell scripts run inside Linux containers: keep LF even when core.autocrlf is enabled
+mvnw text eol=lf
+*.sh text eol=lf
+mvnw.cmd text eol=crlf

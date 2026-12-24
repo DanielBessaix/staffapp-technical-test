@@ -13,5 +13,6 @@ read them before changing anything. Key points:
 - Every business and security rule needs a test, including the rejected cases.
 - Record assumptions, API, technical choices, AI usage and to-dos in `NOTES.md`.
 
-Reusable prompts are in [`.github/prompts`](.github/prompts) and a review agent in
-[`.github/agents`](.github/agents).
+Reusable prompts are in [`.github/prompts`](.github/prompts), a review agent in
+[`.github/agents`](.github/agents) and skills in [`.github/skills`](.github/skills). Use the `finding` skill
+(`/finding`) to log anything to handle later in [`notes/finding.md`](notes/finding.md).
