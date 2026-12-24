@@ -11,7 +11,9 @@ context: |
   Every spec must state its tenant isolation (scoped by the current establishment, other establishments answer 404),
   the roles allowed (STAFF / MANAGER), the HTTP status codes, and the rejected cases as scenarios.
   Tasks must be test-first, include a new Flyway migration for any schema change, and end with
-  `./mvnw -B clean test` and an update of NOTES.md.
+  `./mvnw -B clean test`.
+  NOTES.md is written by the developer only: never create, edit or plan a task that changes it. Agents keep their
+  own notes (points the developer may use in NOTES.md) in `notes.md` in their session folder, outside the repository.
 githubCopilot:
   cloudAgent: true
 skillsScope: project

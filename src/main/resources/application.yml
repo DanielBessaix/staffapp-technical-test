@@ -11,6 +11,8 @@ spring:
       ddl-auto: validate
 
 app:
+  # Time zone of the campsites, used to decide what "today" is
+  time-zone: Europe/Paris
   security:
     jwt:
       # Dev-only signing key, shared with TestJwtFactory
