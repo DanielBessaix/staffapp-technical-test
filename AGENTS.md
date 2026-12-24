@@ -1,0 +1,17 @@
+# AGENTS.md
+
+Guidance for AI coding agents working on this repository.
+
+The full, authoritative instructions live in [`.github/copilot-instructions.md`](.github/copilot-instructions.md):
+read them before changing anything. Key points:
+
+- Read [`candidate-brief.md`](candidate-brief.md) (the need) and [`README.md`](README.md) (setup) first.
+- Build and test with the wrapper: `./mvnw -B clean test` (Docker required for Testcontainers).
+- Multi-tenancy and role checks are non-negotiable: scope every query by `CurrentEstablishment.getId()`, check it
+  against the token's `establishment_id`, and restrict planning to `ROLE_MANAGER`.
+- Schema changes only through new Flyway migrations; never edit an existing one.
+- Every business and security rule needs a test, including the rejected cases.
+- Record assumptions, API, technical choices, AI usage and to-dos in `NOTES.md`.
+
+Reusable prompts are in [`.github/prompts`](.github/prompts) and a review agent in
+[`.github/agents`](.github/agents).
