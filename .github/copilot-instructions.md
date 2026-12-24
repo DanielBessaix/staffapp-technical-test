@@ -1,8 +1,10 @@
 # Copilot instructions — Housekeeping API (StaffApp technical test)
 
 Multi-tenant REST API managing the housekeeping tasks of campsites. Read [`candidate-brief.md`](../candidate-brief.md)
-for the functional need and [`README.md`](../README.md) for setup. Decisions, assumptions and open points go in
-`NOTES.md` at the root (one page maximum, five sections defined by the brief).
+for the functional need and [`README.md`](../README.md) for setup. `NOTES.md` at the root (one page maximum, five
+sections defined by the brief) is written by the developer only: never create or edit it. Keep your own notes
+(decisions, assumptions, open points the developer may reuse) in `notes.md` in your session folder, outside the
+repository, never committed.
 
 ## Stack
 

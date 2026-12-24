@@ -1,10 +1,13 @@
 ---
-description: Create or update NOTES.md from the current branch changes
+description: Draft notes for NOTES.md from the current branch changes, in the session folder
 agent: agent
 tools: ['search', 'changes', 'editFiles']
 ---
 
-Create or update `NOTES.md` at the repository root from the changes on the current branch (compare with `main`).
+`NOTES.md` at the repository root is written by the developer only: never create or edit it.
+
+Create or update `notes.md` in your session folder (outside the repository, never committed) from the changes on the
+current branch (compare with `main`), as material the developer can use to write `NOTES.md`.
 
 It must fit on one page and contain exactly these five sections, as required by
 [candidate-brief.md](../../candidate-brief.md):

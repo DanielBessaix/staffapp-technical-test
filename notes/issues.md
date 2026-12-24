@@ -6,7 +6,7 @@ Issues found in the inherited code, to handle later. Ordered by severity (🔴 c
 
 - **Category**: Security
 - **Where**: [TenantFilter.java](../src/main/java/com/staffapp/housekeeping/tenant/TenantFilter.java#L28)
-- **Status**: open
+- **Status**: fixed (enforce-tenant-claim)
 
 `TenantFilter` trusts `X-ESTABLISHMENT-ID` and never compares it with the JWT `establishment_id` claim. Evidence: alice
 (establishment 1) with header `2` gets **200** with La Plage's rooms B01–B10.
@@ -18,7 +18,7 @@ Issues found in the inherited code, to handle later. Ordered by severity (🔴 c
 
 - **Category**: Security
 - **Where**: [RoomService.java](../src/main/java/com/staffapp/housekeeping/room/RoomService.java#L30)
-- **Status**: open
+- **Status**: fixed (enforce-tenant-claim)
 
 `RoomService.findById` looks the room up by id only and ignores the current establishment (IDOR, an insecure direct
 object reference). Evidence: alice → `/api/rooms/15` (B05, establishment 2) → **200**.
@@ -30,7 +30,7 @@ a room of another establishment. Add a test.
 
 - **Category**: Bug
 - **Where**: [RoomService.java](../src/main/java/com/staffapp/housekeeping/room/RoomService.java#L33)
-- **Status**: open
+- **Status**: fixed (enforce-tenant-claim)
 
 An unknown id throws a bare `RuntimeException`, so the API answers **500**. There is no `@ControllerAdvice` or
 `ProblemDetail` error handling. Evidence: `/api/rooms/999` → 500.
@@ -82,7 +82,7 @@ hand-over feature, the PMS call has to be consistent with the DB commit.
 - **Category**: Bug
 - **Where**: [TenantFilter.java](../src/main/java/com/staffapp/housekeeping/tenant/TenantFilter.java#L31),
   [CurrentEstablishment.java](../src/main/java/com/staffapp/housekeeping/tenant/CurrentEstablishment.java#L16)
-- **Status**: open
+- **Status**: partly fixed (enforce-tenant-claim: ProblemDetail body; missing tenant 500 still open)
 
 `TenantFilter` writes its errors as plain text instead of a consistent error body. `CurrentEstablishment.getId()`
 throws `IllegalStateException` (→ 500) when no tenant is set. The `ThreadLocal` (line 8) does not reach async work.
@@ -94,7 +94,7 @@ that tenant context must be passed explicitly to async tasks.
 
 - **Category**: Test
 - **Where**: [RoomControllerTest.java](../src/test/java/com/staffapp/housekeeping/room/RoomControllerTest.java#L23)
-- **Status**: open
+- **Status**: partly fixed (enforce-tenant-claim: tenant tests added; role tests still open)
 
 The tests cover only the happy path and the "no token" case. Nothing checks tenant isolation (header ≠ claim, another
 establishment's id) or role rules, which is how the two critical issues above went unnoticed.

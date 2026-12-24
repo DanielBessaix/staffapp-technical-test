@@ -14,7 +14,8 @@ read them before changing anything. Key points:
   against the token's `establishment_id`, and restrict planning to `ROLE_MANAGER`.
 - Schema changes only through new Flyway migrations; never edit an existing one.
 - Every business and security rule needs a test, including the rejected cases.
-- Record assumptions, API, technical choices, AI usage and to-dos in `NOTES.md`.
+- Never create or edit `NOTES.md`: the developer writes it by hand. Keep your notes (assumptions, API, technical
+  choices, AI usage, to-dos) in `notes.md` in your session folder, outside the repository, never committed.
 
 Reusable prompts are in [`.github/prompts`](.github/prompts), a review agent in
 [`.github/agents`](.github/agents) and skills in [`.github/skills`](.github/skills). Use the `finding` skill
