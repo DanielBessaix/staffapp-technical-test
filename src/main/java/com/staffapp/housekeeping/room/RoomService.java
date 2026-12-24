@@ -1,5 +1,6 @@
 package com.staffapp.housekeeping.room;
 
+import com.staffapp.housekeeping.web.ResourceNotFoundException;
 import java.util.List;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -24,12 +25,12 @@ public class RoomService {
     }
 
     /**
-     * Returns a room by id.
+     * Returns a room of an establishment by id; a room of another establishment is reported as not found.
      */
     @Transactional(readOnly = true)
-    public RoomResponse findById(Long id) {
-        return roomRepository.findById(id)
+    public RoomResponse findById(Long id, Long establishmentId) {
+        return roomRepository.findByIdAndEstablishmentId(id, establishmentId)
                 .map(RoomResponse::from)
-                .orElseThrow(() -> new RuntimeException("Room not found: " + id));
+                .orElseThrow(() -> new ResourceNotFoundException("Room not found: " + id));
     }
 }
