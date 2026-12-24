@@ -12,7 +12,9 @@ public record TaskResponse(
         Long assigneeId,
         String assigneeFirstName,
         String comment,
-        Instant createdAt) {
+        Instant createdAt,
+        Instant startedAt,
+        Instant doneAt) {
 
     static TaskResponse from(Task task) {
         var assignee = task.getAssignee();
@@ -25,6 +27,8 @@ public record TaskResponse(
                 assignee == null ? null : assignee.getId(),
                 assignee == null ? null : assignee.getFirstName(),
                 task.getComment(),
-                task.getCreatedAt());
+                task.getCreatedAt(),
+                task.getStartedAt(),
+                task.getDoneAt());
     }
 }

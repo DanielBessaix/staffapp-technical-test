@@ -12,6 +12,7 @@ import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
 import jakarta.persistence.ManyToOne;
 import jakarta.persistence.Table;
+import jakarta.persistence.Version;
 import java.time.Instant;
 import java.time.LocalDate;
 
@@ -48,6 +49,13 @@ public class Task {
 
     private Instant createdAt;
 
+    private Instant startedAt;
+
+    private Instant doneAt;
+
+    @Version
+    private Long version;
+
     protected Task() {
     }
 
@@ -75,6 +83,32 @@ public class Task {
             throw new InvalidTaskStateException("Only a TODO task can be assigned, this one is " + status);
         }
         assignee = newAssignee;
+    }
+
+    /**
+     * Moves a {@code TODO} task to {@code IN_PROGRESS}, not before its planned day.
+     */
+    void start(LocalDate today, Instant now) {
+        if (status != TaskStatus.TODO) {
+            throw new InvalidTaskStateException("Only a TODO task can be started, this one is " + status);
+        }
+        if (scheduledOn.isAfter(today)) {
+            throw new InvalidTaskStateException("The task is planned for " + scheduledOn + ", it cannot start yet");
+        }
+        status = TaskStatus.IN_PROGRESS;
+        startedAt = now;
+    }
+
+    /**
+     * Moves an {@code IN_PROGRESS} task to {@code DONE}. The done time never precedes the start time, even if the
+     * clock stepped back.
+     */
+    void complete(Instant now) {
+        if (status != TaskStatus.IN_PROGRESS) {
+            throw new InvalidTaskStateException("Only an IN_PROGRESS task can be completed, this one is " + status);
+        }
+        status = TaskStatus.DONE;
+        doneAt = now.isBefore(startedAt) ? startedAt : now;
     }
 
     public Long getId() {
@@ -107,5 +141,13 @@ public class Task {
 
     public Instant getCreatedAt() {
         return createdAt;
+    }
+
+    public Instant getStartedAt() {
+        return startedAt;
+    }
+
+    public Instant getDoneAt() {
+        return doneAt;
     }
 }

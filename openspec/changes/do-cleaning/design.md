@@ -46,7 +46,7 @@ only possible while `TODO` (`Task.assignTo`), so the assignee is fixed once a ta
    409 `ProblemDetail` ("The task was changed meanwhile, reload it"). It covers every write on a task (start,
    complete, assign) uniformly, as anticipated by `plan-cleaning`. Alternative: `PESSIMISTIC_WRITE` lock on the
    transition lookups; no migration, but it only protects the paths that remember to lock (not `assign`).
-5. **Migration `V4__add_task_lifecycle_constraints.sql`**:
+5. **Migration `V5__add_task_lifecycle_constraints.sql`**:
    - `version BIGINT NOT NULL DEFAULT 0`;
    - `ck_tasks_started_at CHECK ((status = 'TODO') = (started_at IS NULL))`;
    - `ck_tasks_done_at CHECK ((status = 'DONE') = (done_at IS NOT NULL))`;
@@ -68,10 +68,10 @@ only possible while `TODO` (`Task.assignTo`), so the assignee is fixed once a ta
   as a finding, not fixed here.
 - [Concurrency test relies on two parallel MockMvc requests] -> assert the multiset `{200, 409}` and the final state,
   which hold for every interleaving (serialized: state 409; overlapped: version 409).
-- [V4 `CHECK`s fail on existing rows `IN_PROGRESS` / `DONE` without timestamps] -> no endpoint could produce such rows
+- [V5 `CHECK`s fail on existing rows `IN_PROGRESS` / `DONE` without timestamps] -> no endpoint could produce such rows
   before this change; only test seeding does, and its helper is updated first.
 
 ## Migration Plan
 
-Deploy V4 (additive column and constraints) with the code. Rollback: drop the three constraints and the
+Deploy V5 (additive column and constraints) with the code. Rollback: drop the three constraints and the
 `version` column in a new migration; endpoints simply disappear with the previous code.
