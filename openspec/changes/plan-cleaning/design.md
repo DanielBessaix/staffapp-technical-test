@@ -20,7 +20,7 @@ that still enforces the PO's rules.
 
 ## Decisions
 
-1. **Table `tasks`** (`V3__create_tasks.sql`), mapped by the `CleaningTask` entity with `@Table(name = "tasks")`:
+1. **Table `tasks`** (`V3__create_tasks.sql`), mapped by the `Task` entity with `@Table(name = "tasks")`:
    `id`, `establishment_id NOT NULL FK`, `room_id NOT NULL FK`, `assignee_id NULL FK -> staff`,
    `scheduled_on DATE NOT NULL`, `status VARCHAR(20) NOT NULL`, `comment VARCHAR(500)`, `created_at TIMESTAMPTZ NOT NULL`,
    `started_at`, `done_at TIMESTAMPTZ NULL`.
@@ -42,19 +42,19 @@ that still enforces the PO's rules.
    `DataIntegrityViolationException` on that constraint name to a 409 `ProblemDetail`. One rule, one place, and it is
    also race-safe. Alternative: Java pre-check + index, rejected as duplicated logic.
 4. **Indexes for the next story**: `(establishment_id, scheduled_on)` and `(establishment_id, status)`.
-5. **Package `task`**: `CleaningTask` entity (`ManyToOne LAZY` to `Room` and `Staff`, `@Enumerated(STRING)`
-   `TaskStatus`), factory `CleaningTask.plan(...)` and intention method `assignTo(Staff | null)` that throws
-   an `InvalidTaskStateException` (-> 409) unless `TODO`. Records `PlanCleaningTaskRequest`, `AssignTaskRequest`,
-   `CleaningTaskResponse.from(task)`.
+5. **Package `task`**: `Task` entity (`ManyToOne LAZY` to `Room` and `Staff`, `@Enumerated(STRING)`
+   `TaskStatus`), factory `Task.plan(...)` and intention method `assignTo(Staff | null)` that throws
+   an `InvalidTaskStateException` (-> 409) unless `TODO`. Records `PlanTaskRequest`, `AssignTaskRequest`,
+   `TaskResponse.from(task)`.
 6. **Lookups are always scoped**: `RoomRepository.findByIdAndEstablishmentId`,
-   `StaffRepository.findByIdAndEstablishmentId`, `CleaningTaskRepository.findByIdAndEstablishmentId`; any miss ->
+   `StaffRepository.findByIdAndEstablishmentId`, `TaskRepository.findByIdAndEstablishmentId`; any miss ->
    `ResourceNotFoundException` (404). Cross-tenant references answer 404, not 400/422, to avoid confirming existence.
 7. **Roles**: `@PreAuthorize("hasRole('MANAGER')")` on the plan and assign service methods; `AccessDeniedException`
    keeps answering 403.
 8. **"Today"**: an `app.time-zone` property (default `Europe/Paris`) and a `Clock` bean declared in
    `com.staffapp.housekeeping.ClockConfiguration` (root package: the clock is not task-specific); `date` before
    `LocalDate.now(clock)` -> 400. The bean keeps "today" testable: tests can override it with a fixed clock.
-9. **Assignee endpoint**: `PUT /api/cleaning-tasks/{id}/assignee` with a nullable `assigneeId`, rather than a generic
+9. **Assignee endpoint**: `PUT /api/tasks/{id}/assignee` with a nullable `assigneeId`, rather than a generic
    `PATCH`, to keep a single explicit intention.
 
 ## Risks / Trade-offs
