@@ -13,6 +13,7 @@ import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
+import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
 import tools.jackson.core.JacksonException;
 
 /**
@@ -57,6 +58,15 @@ class ApiExceptionHandler {
             }
         }
         return ProblemDetail.forStatusAndDetail(HttpStatus.BAD_REQUEST, "Malformed request body");
+    }
+
+    /**
+     * A query parameter that cannot be converted, such as an unknown status, names the parameter without exposing
+     * Java types or the rejected value.
+     */
+    @ExceptionHandler(MethodArgumentTypeMismatchException.class)
+    ProblemDetail handleInvalidParameter(MethodArgumentTypeMismatchException exception) {
+        return invalidRequest(exception.getName() + ": invalid value");
     }
 
     @ExceptionHandler(InvalidTaskStateException.class)

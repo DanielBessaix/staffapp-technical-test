@@ -1,7 +1,11 @@
 package com.staffapp.housekeeping.task;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.hamcrest.Matchers.contains;
+import static org.hamcrest.Matchers.containsInAnyOrder;
+import static org.hamcrest.Matchers.everyItem;
 import static org.hamcrest.Matchers.hasItem;
+import static org.hamcrest.Matchers.is;
 import static org.hamcrest.Matchers.matchesPattern;
 import static org.hamcrest.Matchers.nullValue;
 import static org.hamcrest.Matchers.startsWith;
@@ -17,9 +21,12 @@ import com.staffapp.housekeeping.TestcontainersConfiguration;
 import com.staffapp.housekeeping.tenant.TenantFilter;
 import java.time.Clock;
 import java.time.LocalDate;
+import java.util.Arrays;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
@@ -326,6 +333,177 @@ class TaskControllerTest {
                 .andExpect(status().isNotFound());
     }
 
+    @Test
+    @DisplayName("A staff member lists the tasks of their establishment only")
+    void staffListsTheTasksOfTheirEstablishment() throws Exception {
+        var todo = insertTask(DemoData.ESTABLISHMENT_A, 5L, BOB, today, "TODO");
+        var doneYesterday = insertTask(DemoData.ESTABLISHMENT_A, 6L, null, today.minusDays(1), "DONE");
+        insertTask(DemoData.ESTABLISHMENT_B, ROOM_B01, CLAIRE, today, "TODO");
+
+        list("alice", DemoData.ESTABLISHMENT_A, "")
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.content[*].id", containsInAnyOrder(ids(todo, doneYesterday))))
+                .andExpect(jsonPath("$.totalElements").value(2))
+                .andExpect(jsonPath("$.content[0].id").value(todo))
+                .andExpect(jsonPath("$.content[0].roomId").value(5))
+                .andExpect(jsonPath("$.content[0].roomNumber").value("A05"))
+                .andExpect(jsonPath("$.content[0].date").value(today.toString()))
+                .andExpect(jsonPath("$.content[0].status").value("TODO"))
+                .andExpect(jsonPath("$.content[0].assigneeId").value(BOB))
+                .andExpect(jsonPath("$.content[0].assigneeFirstName").value("Bob"))
+                .andExpect(jsonPath("$.content[0].createdAt").exists());
+    }
+
+    @Test
+    @DisplayName("A manager lists the tasks of their establishment only")
+    void managerListsTheTasksOfTheirEstablishment() throws Exception {
+        var todo = insertTask(DemoData.ESTABLISHMENT_A, 5L, BOB, today, "TODO");
+        insertTask(DemoData.ESTABLISHMENT_B, ROOM_B01, CLAIRE, today, "TODO");
+
+        list("marc", DemoData.ESTABLISHMENT_A, "")
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.content[*].id", contains(ids(todo))))
+                .andExpect(jsonPath("$.totalElements").value(1));
+    }
+
+    @Test
+    @DisplayName("Tasks of another establishment are never listed, with or without filters")
+    void tasksOfAnotherEstablishmentAreNeverListed() throws Exception {
+        var ownTask = insertTask(DemoData.ESTABLISHMENT_A, 5L, BOB, today, "IN_PROGRESS");
+        insertTask(DemoData.ESTABLISHMENT_B, ROOM_B01, CLAIRE, today, "IN_PROGRESS");
+        insertTask(DemoData.ESTABLISHMENT_B, 12L, null, today, "TODO");
+
+        for (var query : new String[] {"", "?date=" + today, "?status=IN_PROGRESS", "?status=TODO"}) {
+            list("alice", DemoData.ESTABLISHMENT_A, query)
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.content[*].id", everyItem(is(Math.toIntExact(ownTask)))));
+        }
+    }
+
+    @Test
+    @DisplayName("Listing with the header of another establishment is forbidden")
+    void listingWithTheHeaderOfAnotherEstablishmentIsForbidden() throws Exception {
+        insertTask(DemoData.ESTABLISHMENT_B, ROOM_B01, CLAIRE, today, "TODO");
+
+        list("alice", DemoData.ESTABLISHMENT_B, "")
+                .andExpect(status().isForbidden());
+    }
+
+    @Test
+    @DisplayName("Listing the tasks requires authentication")
+    void listingRequiresAuthentication() throws Exception {
+        mockMvc.perform(MockMvcRequestBuilders.get("/api/tasks")
+                        .header(TenantFilter.ESTABLISHMENT_HEADER, DemoData.ESTABLISHMENT_A))
+                .andExpect(status().isUnauthorized());
+    }
+
+    @Test
+    @DisplayName("The date filter keeps the tasks of that day only")
+    void dateFilterKeepsTheTasksOfThatDay() throws Exception {
+        var todayTask = insertTask(DemoData.ESTABLISHMENT_A, 1L, null, today, "TODO");
+        var todayDone = insertTask(DemoData.ESTABLISHMENT_A, 2L, null, today, "DONE");
+        insertTask(DemoData.ESTABLISHMENT_A, 1L, null, today.plusDays(1), "TODO");
+        insertTask(DemoData.ESTABLISHMENT_A, 1L, null, today.minusDays(1), "DONE");
+
+        list("alice", DemoData.ESTABLISHMENT_A, "?date=" + today)
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.content[*].id", containsInAnyOrder(ids(todayTask, todayDone))))
+                .andExpect(jsonPath("$.totalElements").value(2));
+    }
+
+    @Test
+    @DisplayName("The status filter keeps the tasks with that status, whatever their day")
+    void statusFilterKeepsTheTasksWithThatStatusAcrossDays() throws Exception {
+        var yesterdayInProgress = insertTask(DemoData.ESTABLISHMENT_A, 1L, BOB, today.minusDays(1), "IN_PROGRESS");
+        var todayInProgress = insertTask(DemoData.ESTABLISHMENT_A, 2L, ALICE, today, "IN_PROGRESS");
+        insertTask(DemoData.ESTABLISHMENT_A, 3L, null, today, "TODO");
+        insertTask(DemoData.ESTABLISHMENT_A, 4L, null, today, "DONE");
+
+        list("alice", DemoData.ESTABLISHMENT_A, "?status=IN_PROGRESS")
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.content[*].id",
+                        containsInAnyOrder(ids(yesterdayInProgress, todayInProgress))))
+                .andExpect(jsonPath("$.totalElements").value(2));
+    }
+
+    @Test
+    @DisplayName("The date and status filters combine")
+    void dateAndStatusFiltersCombine() throws Exception {
+        var todayTodo = insertTask(DemoData.ESTABLISHMENT_A, 1L, null, today, "TODO");
+        insertTask(DemoData.ESTABLISHMENT_A, 2L, null, today, "DONE");
+        insertTask(DemoData.ESTABLISHMENT_A, 1L, null, today.plusDays(1), "TODO");
+
+        list("alice", DemoData.ESTABLISHMENT_A, "?date=" + today + "&status=TODO")
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.content[*].id", contains(ids(todayTodo))))
+                .andExpect(jsonPath("$.totalElements").value(1));
+    }
+
+    @Test
+    @DisplayName("Without filter, every task of the establishment is listed, whatever its day or status")
+    void withoutFilterEveryTaskIsListed() throws Exception {
+        var yesterdayDone = insertTask(DemoData.ESTABLISHMENT_A, 1L, null, today.minusDays(1), "DONE");
+        var todayInProgress = insertTask(DemoData.ESTABLISHMENT_A, 2L, null, today, "IN_PROGRESS");
+        var tomorrowTodo = insertTask(DemoData.ESTABLISHMENT_A, 3L, null, today.plusDays(1), "TODO");
+
+        list("alice", DemoData.ESTABLISHMENT_A, "")
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.content[*].id",
+                        containsInAnyOrder(ids(yesterdayDone, todayInProgress, tomorrowTodo))))
+                .andExpect(jsonPath("$.totalElements").value(3));
+    }
+
+    @Test
+    @DisplayName("Tasks are listed most recent day first, then by room number")
+    void tasksAreSortedByDayThenRoomNumber() throws Exception {
+        var room2Today = insertTask(DemoData.ESTABLISHMENT_A, 2L, null, today, "TODO");
+        var room1Today = insertTask(DemoData.ESTABLISHMENT_A, 1L, null, today, "TODO");
+        var room1Tomorrow = insertTask(DemoData.ESTABLISHMENT_A, 1L, null, today.plusDays(1), "TODO");
+
+        list("alice", DemoData.ESTABLISHMENT_A, "")
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.content[*].id", contains(ids(room1Tomorrow, room1Today, room2Today))));
+    }
+
+    @Test
+    @DisplayName("The second page holds the tasks after the first one, with the totals")
+    void secondPageHoldsTheRemainingTasks() throws Exception {
+        insertTask(DemoData.ESTABLISHMENT_A, 1L, null, today, "TODO");
+        insertTask(DemoData.ESTABLISHMENT_A, 2L, null, today, "TODO");
+        var third = insertTask(DemoData.ESTABLISHMENT_A, 3L, null, today, "TODO");
+
+        list("alice", DemoData.ESTABLISHMENT_A, "?page=1&size=2")
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.content[*].id", contains(ids(third))))
+                .andExpect(jsonPath("$.page").value(1))
+                .andExpect(jsonPath("$.size").value(2))
+                .andExpect(jsonPath("$.totalElements").value(3))
+                .andExpect(jsonPath("$.totalPages").value(2));
+    }
+
+    @Test
+    @DisplayName("Without page and size, the first page of 50 tasks is returned")
+    void defaultPageIsTheFirstOf50() throws Exception {
+        list("alice", DemoData.ESTABLISHMENT_A, "")
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.page").value(0))
+                .andExpect(jsonPath("$.size").value(50));
+    }
+
+    @ParameterizedTest(name = "Rejects {0}")
+    @CsvSource({
+            "status=CLEAN, status",
+            "date=24-12-2026, date",
+            "page=-1, page",
+            "size=0, size",
+            "size=101, size"})
+    @DisplayName("Rejects an invalid list parameter, naming it")
+    void rejectsAnInvalidListParameter(String query, String parameter) throws Exception {
+        list("alice", DemoData.ESTABLISHMENT_A, "?" + query)
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.errors", hasItem(startsWith(parameter + ": "))));
+    }
+
     private ResultActions plan(String username, Long establishmentId, String body) throws Exception {
         return mockMvc.perform(post("/api/tasks")
                 .header(HttpHeaders.AUTHORIZATION, "Bearer " + TestJwtFactory.token(username))
@@ -350,11 +528,26 @@ class TaskControllerTest {
                 .header(TenantFilter.ESTABLISHMENT_HEADER, establishmentId));
     }
 
+    private ResultActions list(String username, Long establishmentId, String query) throws Exception {
+        return mockMvc.perform(MockMvcRequestBuilders.get("/api/tasks" + query)
+                .header(HttpHeaders.AUTHORIZATION, "Bearer " + TestJwtFactory.token(username))
+                .header(TenantFilter.ESTABLISHMENT_HEADER, establishmentId));
+    }
+
     private long insertTask(Long establishmentId, Long roomId, Long assigneeId, String status) {
+        return insertTask(establishmentId, roomId, assigneeId, today, status);
+    }
+
+    private long insertTask(Long establishmentId, Long roomId, Long assigneeId, LocalDate day, String status) {
         return jdbcTemplate.queryForObject("""
                 INSERT INTO tasks (establishment_id, room_id, assignee_id, scheduled_on, status, created_at)
                 VALUES (?, ?, ?, ?, ?, now())
-                RETURNING id""", Long.class, establishmentId, roomId, assigneeId, today, status);
+                RETURNING id""", Long.class, establishmentId, roomId, assigneeId, day, status);
+    }
+
+    /** JsonPath reads small numbers as integers. */
+    private static Integer[] ids(long... ids) {
+        return Arrays.stream(ids).mapToObj(Math::toIntExact).toArray(Integer[]::new);
     }
 
     private Long assigneeOf(long taskId) {
