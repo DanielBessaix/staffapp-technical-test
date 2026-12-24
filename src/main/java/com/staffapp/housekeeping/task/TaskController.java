@@ -7,6 +7,7 @@ import java.net.URI;
 import java.time.LocalDate;
 import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -49,5 +50,15 @@ class TaskController {
     @PutMapping("/{id}/assignee")
     TaskResponse assign(@PathVariable Long id, @RequestBody AssignTaskRequest request) {
         return taskService.assign(CurrentEstablishment.getId(), id, request);
+    }
+
+    @PostMapping("/{id}/start")
+    TaskResponse start(@PathVariable Long id, Authentication caller) {
+        return taskService.start(CurrentEstablishment.getId(), id, caller);
+    }
+
+    @PostMapping("/{id}/complete")
+    TaskResponse complete(@PathVariable Long id, Authentication caller) {
+        return taskService.complete(CurrentEstablishment.getId(), id, caller);
     }
 }

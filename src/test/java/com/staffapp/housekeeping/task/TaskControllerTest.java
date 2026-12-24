@@ -8,6 +8,12 @@ import com.staffapp.housekeeping.TestcontainersConfiguration;
 import com.staffapp.housekeeping.tenant.TenantFilter;
 import java.time.Clock;
 import java.time.LocalDate;
+import java.time.OffsetDateTime;
+import java.time.temporal.ChronoUnit;
+import java.util.List;
+import java.util.concurrent.Callable;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.Executors;
 import org.assertj.core.api.InstanceOfAssertFactories;
 import org.assertj.core.api.ListAssert;
 import org.junit.jupiter.api.BeforeEach;
@@ -64,7 +70,7 @@ class TaskControllerTest {
         assertThat(result).hasStatus(HttpStatus.CREATED)
                 .bodyJson().isLenientlyEqualTo("""
                         { "roomId": 1, "roomNumber": "A01", "date": "%s", "status": "TODO", "assigneeId": null,
-                          "comment": "check the terrace" }""".formatted(today))
+                          "comment": "check the terrace", "startedAt": null, "doneAt": null }""".formatted(today))
                 .hasPath("$.createdAt");
         assertThat(result.getResponse().getHeader(HttpHeaders.LOCATION)).matches("/api/tasks/\\d+");
     }
@@ -438,6 +444,223 @@ class TaskControllerTest {
         assertRejected(list("alice", DemoData.ESTABLISHMENT_A, "?" + query), parameter);
     }
 
+    @Test
+    @DisplayName("A staff member starts their own task of today")
+    void staffStartsTheirOwnTask() {
+        var taskId = insertTask(DemoData.ESTABLISHMENT_A, 5L, ALICE, today, "TODO");
+
+        assertThat(start("alice", DemoData.ESTABLISHMENT_A, taskId)).hasStatusOk()
+                .bodyJson().isLenientlyEqualTo("""
+                        { "id": %d, "status": "IN_PROGRESS", "doneAt": null, "assigneeId": %d }"""
+                        .formatted(taskId, ALICE))
+                .extractingPath("$.startedAt").isNotNull();
+        assertThat(statusOf(taskId)).isEqualTo("IN_PROGRESS");
+        assertThat(startedAtOf(taskId)).isNotNull();
+    }
+
+    @Test
+    @DisplayName("A manager starts an unassigned task, which stays unassigned")
+    void managerStartsAnUnassignedTask() {
+        var taskId = insertTask(DemoData.ESTABLISHMENT_A, 5L, null, today, "TODO");
+
+        assertThat(start("marc", DemoData.ESTABLISHMENT_A, taskId)).hasStatusOk()
+                .bodyJson().isLenientlyEqualTo("""
+                        { "status": "IN_PROGRESS", "assigneeId": null }""");
+        assertThat(assigneeOf(taskId)).isNull();
+    }
+
+    @Test
+    @DisplayName("An overdue task can still be started")
+    void overdueTaskCanBeStarted() {
+        var taskId = insertTask(DemoData.ESTABLISHMENT_A, 5L, ALICE, today.minusDays(1), "TODO");
+
+        assertThat(start("alice", DemoData.ESTABLISHMENT_A, taskId)).hasStatusOk()
+                .bodyJson().isLenientlyEqualTo("""
+                        { "status": "IN_PROGRESS" }""");
+    }
+
+    @Test
+    @DisplayName("A staff member cannot start a colleague's task")
+    void staffCannotStartAColleaguesTask() {
+        var taskId = insertTask(DemoData.ESTABLISHMENT_A, 5L, ALICE, today, "TODO");
+
+        assertThat(start("bob", DemoData.ESTABLISHMENT_A, taskId)).hasStatus(HttpStatus.FORBIDDEN);
+        assertThat(statusOf(taskId)).isEqualTo("TODO");
+        assertThat(startedAtOf(taskId)).isNull();
+    }
+
+    @Test
+    @DisplayName("A staff member cannot start an unassigned task")
+    void staffCannotStartAnUnassignedTask() {
+        var taskId = insertTask(DemoData.ESTABLISHMENT_A, 5L, null, today, "TODO");
+
+        assertThat(start("alice", DemoData.ESTABLISHMENT_A, taskId)).hasStatus(HttpStatus.FORBIDDEN);
+        assertThat(statusOf(taskId)).isEqualTo("TODO");
+    }
+
+    @Test
+    @DisplayName("A task in progress cannot be started again")
+    void taskInProgressCannotBeStartedAgain() {
+        var taskId = insertTask(DemoData.ESTABLISHMENT_A, 5L, ALICE, today, "IN_PROGRESS");
+        var startedAt = startedAtOf(taskId);
+
+        assertThat(start("alice", DemoData.ESTABLISHMENT_A, taskId)).hasStatus(HttpStatus.CONFLICT)
+                .bodyJson().hasPath("$.detail");
+        assertThat(statusOf(taskId)).isEqualTo("IN_PROGRESS");
+        assertThat(startedAtOf(taskId)).isEqualTo(startedAt);
+    }
+
+    @Test
+    @DisplayName("A done task cannot be started again")
+    void doneTaskCannotBeStarted() {
+        var taskId = insertTask(DemoData.ESTABLISHMENT_A, 5L, ALICE, today, "DONE");
+
+        assertThat(start("alice", DemoData.ESTABLISHMENT_A, taskId)).hasStatus(HttpStatus.CONFLICT)
+                .bodyJson().hasPath("$.detail");
+        assertThat(statusOf(taskId)).isEqualTo("DONE");
+    }
+
+    @Test
+    @DisplayName("A task planned for tomorrow cannot be started today")
+    void tomorrowsTaskCannotBeStartedToday() {
+        var taskId = insertTask(DemoData.ESTABLISHMENT_A, 5L, ALICE, today.plusDays(1), "TODO");
+
+        assertThat(start("alice", DemoData.ESTABLISHMENT_A, taskId)).hasStatus(HttpStatus.CONFLICT)
+                .bodyJson().hasPath("$.detail");
+        assertThat(statusOf(taskId)).isEqualTo("TODO");
+        assertThat(startedAtOf(taskId)).isNull();
+    }
+
+    @Test
+    @DisplayName("A manager cannot start a task of another establishment")
+    void managerCannotStartATaskOfAnotherEstablishment() {
+        var taskId = insertTask(DemoData.ESTABLISHMENT_B, ROOM_B01, CLAIRE, today, "TODO");
+
+        assertThat(start("marc", DemoData.ESTABLISHMENT_A, taskId)).hasStatus(HttpStatus.NOT_FOUND);
+        assertThat(statusOf(taskId)).isEqualTo("TODO");
+    }
+
+    @Test
+    @DisplayName("Starting an unknown task is not found")
+    void startingAnUnknownTaskIsNotFound() {
+        assertThat(start("marc", DemoData.ESTABLISHMENT_A, 999999L)).hasStatus(HttpStatus.NOT_FOUND);
+    }
+
+    @Test
+    @DisplayName("A staff member completes their own task in progress")
+    void staffCompletesTheirOwnTask() {
+        var taskId = insertTask(DemoData.ESTABLISHMENT_A, 5L, ALICE, today, "IN_PROGRESS");
+        var startedAt = startedAtOf(taskId);
+
+        assertThat(complete("alice", DemoData.ESTABLISHMENT_A, taskId)).hasStatusOk()
+                .bodyJson().isLenientlyEqualTo("""
+                        { "status": "DONE" }""")
+                .extractingPath("$.doneAt").isNotNull();
+        assertThat(statusOf(taskId)).isEqualTo("DONE");
+        assertThat(startedAtOf(taskId)).isEqualTo(startedAt);
+        assertThat(doneAtOf(taskId)).isNotNull();
+    }
+
+    @Test
+    @DisplayName("A manager completes an employee's task, who stays the assignee")
+    void managerCompletesAnEmployeesTask() {
+        var taskId = insertTask(DemoData.ESTABLISHMENT_A, 5L, BOB, today, "IN_PROGRESS");
+
+        assertThat(complete("marc", DemoData.ESTABLISHMENT_A, taskId)).hasStatusOk()
+                .bodyJson().isLenientlyEqualTo("""
+                        { "status": "DONE", "assigneeId": %d }""".formatted(BOB));
+        assertThat(assigneeOf(taskId)).isEqualTo(BOB);
+    }
+
+    @Test
+    @DisplayName("A staff member cannot complete a colleague's task")
+    void staffCannotCompleteAColleaguesTask() {
+        var taskId = insertTask(DemoData.ESTABLISHMENT_A, 5L, ALICE, today, "IN_PROGRESS");
+
+        assertThat(complete("bob", DemoData.ESTABLISHMENT_A, taskId)).hasStatus(HttpStatus.FORBIDDEN);
+        assertThat(statusOf(taskId)).isEqualTo("IN_PROGRESS");
+        assertThat(doneAtOf(taskId)).isNull();
+    }
+
+    @Test
+    @DisplayName("A task never started cannot be completed")
+    void taskNeverStartedCannotBeCompleted() {
+        var taskId = insertTask(DemoData.ESTABLISHMENT_A, 5L, ALICE, today, "TODO");
+
+        assertThat(complete("alice", DemoData.ESTABLISHMENT_A, taskId)).hasStatus(HttpStatus.CONFLICT)
+                .bodyJson().hasPath("$.detail");
+        assertThat(statusOf(taskId)).isEqualTo("TODO");
+        assertThat(doneAtOf(taskId)).isNull();
+    }
+
+    @Test
+    @DisplayName("A done task cannot be completed again")
+    void doneTaskCannotBeCompletedAgain() {
+        var taskId = insertTask(DemoData.ESTABLISHMENT_A, 5L, ALICE, today, "DONE");
+        var doneAt = doneAtOf(taskId);
+
+        assertThat(complete("marc", DemoData.ESTABLISHMENT_A, taskId)).hasStatus(HttpStatus.CONFLICT)
+                .bodyJson().hasPath("$.detail");
+        assertThat(statusOf(taskId)).isEqualTo("DONE");
+        assertThat(doneAtOf(taskId)).isEqualTo(doneAt);
+    }
+
+    @Test
+    @DisplayName("A staff member cannot complete a task of another establishment")
+    void staffCannotCompleteATaskOfAnotherEstablishment() {
+        var taskId = insertTask(DemoData.ESTABLISHMENT_A, 5L, ALICE, today, "IN_PROGRESS");
+
+        assertThat(complete("claire", DemoData.ESTABLISHMENT_B, taskId)).hasStatus(HttpStatus.NOT_FOUND);
+        assertThat(statusOf(taskId)).isEqualTo("IN_PROGRESS");
+        assertThat(doneAtOf(taskId)).isNull();
+    }
+
+    @Test
+    @DisplayName("A task started then completed reads as done, finished after it started")
+    void startedThenCompletedTaskReadsAsDone() {
+        var taskId = insertTask(DemoData.ESTABLISHMENT_A, 5L, ALICE, today, "TODO");
+        assertThat(start("alice", DemoData.ESTABLISHMENT_A, taskId)).hasStatusOk();
+        assertThat(complete("alice", DemoData.ESTABLISHMENT_A, taskId)).hasStatusOk();
+        var startedAt = startedAtOf(taskId).toInstant();
+        var doneAt = doneAtOf(taskId).toInstant();
+
+        var json = assertThat(get("alice", DemoData.ESTABLISHMENT_A, taskId)).hasStatusOk().bodyJson();
+
+        json.isLenientlyEqualTo("""
+                { "status": "DONE" }""");
+        json.extractingPath("$.startedAt").asString().isEqualTo(startedAt.toString());
+        json.extractingPath("$.doneAt").asString().isEqualTo(doneAt.toString());
+        assertThat(doneAt).isAfterOrEqualTo(startedAt);
+    }
+
+    @Test
+    @DisplayName("Of two simultaneous starts of a task, only one succeeds")
+    void onlyOneOfTwoSimultaneousStartsSucceeds() throws Exception {
+        var taskId = insertTask(DemoData.ESTABLISHMENT_A, 5L, ALICE, today, "TODO");
+        var release = new CountDownLatch(1);
+        Callable<Integer> aliceStarts = () -> {
+            release.await();
+            return start("alice", DemoData.ESTABLISHMENT_A, taskId).getResponse().getStatus();
+        };
+        Callable<Integer> marcStarts = () -> {
+            release.await();
+            return start("marc", DemoData.ESTABLISHMENT_A, taskId).getResponse().getStatus();
+        };
+
+        List<Integer> statuses;
+        try (var executor = Executors.newFixedThreadPool(2)) {
+            var alice = executor.submit(aliceStarts);
+            var marc = executor.submit(marcStarts);
+            release.countDown();
+            statuses = List.of(alice.get(), marc.get());
+        }
+
+        assertThat(statuses).containsExactlyInAnyOrder(200, 409);
+        assertThat(statusOf(taskId)).isEqualTo("IN_PROGRESS");
+        assertThat(jdbcTemplate.queryForObject("SELECT version FROM tasks WHERE id = ?", Long.class, taskId))
+                .isOne();
+    }
+
     private MvcTestResult plan(String username, Long establishmentId, String body) {
         return mvc.post().uri("/api/tasks")
                 .header(HttpHeaders.AUTHORIZATION, "Bearer " + TestJwtFactory.token(username))
@@ -471,6 +694,21 @@ class TaskControllerTest {
                 .exchange();
     }
 
+    private MvcTestResult start(String username, Long establishmentId, long taskId) {
+        return transition(username, establishmentId, taskId, "start");
+    }
+
+    private MvcTestResult complete(String username, Long establishmentId, long taskId) {
+        return transition(username, establishmentId, taskId, "complete");
+    }
+
+    private MvcTestResult transition(String username, Long establishmentId, long taskId, String action) {
+        return mvc.post().uri("/api/tasks/{id}/" + action, taskId)
+                .header(HttpHeaders.AUTHORIZATION, "Bearer " + TestJwtFactory.token(username))
+                .header(TenantFilter.ESTABLISHMENT_HEADER, establishmentId)
+                .exchange();
+    }
+
     /** Checks a {@code 200 OK} page and returns an assertion on the ids of its tasks, in order. */
     private static ListAssert<Long> assertTaskIds(MvcTestResult result) {
         return assertThat(result).hasStatusOk()
@@ -486,15 +724,36 @@ class TaskControllerTest {
                 .anyMatch(error -> error.startsWith(field + ": "));
     }
 
+    /**
+     * Inserts a task with the lifecycle timestamps its status requires: started an hour ago unless {@code TODO},
+     * done now if {@code DONE}.
+     */
     private long insertTask(Long establishmentId, Long roomId, Long assigneeId, LocalDate day, String status) {
+        var now = OffsetDateTime.now(clock).truncatedTo(ChronoUnit.MICROS);
+        var startedAt = "TODO".equals(status) ? null : now.minusHours(1);
+        var doneAt = "DONE".equals(status) ? now : null;
         return jdbcTemplate.queryForObject("""
-                INSERT INTO tasks (establishment_id, room_id, assignee_id, scheduled_on, status, created_at)
-                VALUES (?, ?, ?, ?, ?, now())
-                RETURNING id""", Long.class, establishmentId, roomId, assigneeId, day, status);
+                INSERT INTO tasks (establishment_id, room_id, assignee_id, scheduled_on, status, created_at,
+                                   started_at, done_at)
+                VALUES (?, ?, ?, ?, ?, now(), ?, ?)
+                RETURNING id""", Long.class, establishmentId, roomId, assigneeId, day, status, startedAt, doneAt);
     }
 
     private Long assigneeOf(long taskId) {
         return jdbcTemplate.queryForObject("SELECT assignee_id FROM tasks WHERE id = ?", Long.class, taskId);
+    }
+
+    private String statusOf(long taskId) {
+        return jdbcTemplate.queryForObject("SELECT status FROM tasks WHERE id = ?", String.class, taskId);
+    }
+
+    private OffsetDateTime startedAtOf(long taskId) {
+        return jdbcTemplate.queryForObject("SELECT started_at FROM tasks WHERE id = ?", OffsetDateTime.class,
+                taskId);
+    }
+
+    private OffsetDateTime doneAtOf(long taskId) {
+        return jdbcTemplate.queryForObject("SELECT done_at FROM tasks WHERE id = ?", OffsetDateTime.class, taskId);
     }
 
     private int taskCount() {

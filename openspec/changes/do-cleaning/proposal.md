@@ -40,7 +40,7 @@ None.
 - Code: `task` package (`Task.start` / `Task.complete` intention methods, `@Version`, `startedAt` / `doneAt` mapping,
   two service methods and endpoints, `TaskResponse` fields); `web.ApiExceptionHandler` maps optimistic locking
   failures to 409. The caller's identity comes from the JWT `sub` (username) compared with the assignee's username.
-- Database: `V4__add_task_lifecycle_constraints.sql` (`version` column, status/timestamp `CHECK` constraints). The
+- Database: `V5__add_task_lifecycle_constraints.sql` (`version` column, status/timestamp `CHECK` constraints). The
   `started_at` and `done_at` columns already exist since `V3`.
 - Tests: `TaskControllerTest` JDBC seeding helper must fill the timestamps required by the new constraints.
 - API: two new endpoints and two new response fields, drafted in the session `notes.md` for the developer's

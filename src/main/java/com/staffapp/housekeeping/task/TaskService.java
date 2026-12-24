@@ -7,11 +7,14 @@ import com.staffapp.housekeeping.web.InvalidFieldException;
 import com.staffapp.housekeeping.web.PageResponse;
 import com.staffapp.housekeeping.web.ResourceNotFoundException;
 import java.time.Clock;
+import java.time.Instant;
 import java.time.LocalDate;
 import java.time.temporal.ChronoUnit;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.security.core.Authentication;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -49,9 +52,7 @@ public class TaskService {
         var room = roomRepository.findByIdAndEstablishmentId(request.roomId(), establishmentId)
                 .orElseThrow(() -> new ResourceNotFoundException("Room not found: " + request.roomId()));
         var assignee = request.assigneeId() == null ? null : findStaff(request.assigneeId(), establishmentId);
-        // Truncated to the database precision, so the response matches what a later read returns
-        var now = clock.instant().truncatedTo(ChronoUnit.MICROS);
-        var task = Task.plan(room, request.date(), assignee, request.comment(), now);
+        var task = Task.plan(room, request.date(), assignee, request.comment(), now());
         return TaskResponse.from(taskRepository.saveAndFlush(task));
     }
 
@@ -64,6 +65,26 @@ public class TaskService {
         var task = findTask(taskId, establishmentId);
         var assignee = request.assigneeId() == null ? null : findStaff(request.assigneeId(), establishmentId);
         task.assignTo(assignee);
+        return TaskResponse.from(task);
+    }
+
+    /**
+     * Starts a task of an establishment. Only a manager or the task's assignee may start it.
+     */
+    @Transactional
+    public TaskResponse start(Long establishmentId, Long taskId, Authentication caller) {
+        var task = findTaskByCallerAndEstablishment(caller, taskId, establishmentId);
+        task.start(LocalDate.now(clock), now());
+        return TaskResponse.from(task);
+    }
+
+    /**
+     * Completes a task of an establishment. Only a manager or the task's assignee may complete it.
+     */
+    @Transactional
+    public TaskResponse complete(Long establishmentId, Long taskId, Authentication caller) {
+        var task = findTaskByCallerAndEstablishment(caller, taskId, establishmentId);
+        task.complete(now());
         return TaskResponse.from(task);
     }
 
@@ -91,6 +112,31 @@ public class TaskService {
         var pageRequest = PageRequest.of(page, size, LIST_ORDER);
         return PageResponse.from(taskRepository.search(establishmentId, date, status, pageRequest)
                 .map(TaskResponse::from));
+    }
+
+    /**
+     * Finds the task first, so another establishment's task answers 404 before any role check.
+     */
+    private Task findTaskByCallerAndEstablishment(Authentication caller, Long taskId, Long establishmentId) {
+        var task = findTask(taskId, establishmentId);
+        if (!isManager(caller) && !isAssignee(caller, task)) {
+            throw new AccessDeniedException("Only the assignee or a manager can change this task");
+        }
+        return task;
+    }
+
+    private static boolean isManager(Authentication caller) {
+        return caller.getAuthorities().stream()
+                .anyMatch(authority -> "ROLE_MANAGER".equals(authority.getAuthority()));
+    }
+
+    private static boolean isAssignee(Authentication caller, Task task) {
+        return task.getAssignee() != null && task.getAssignee().getUsername().equals(caller.getName());
+    }
+
+    // Truncated to the database precision, so the response matches what a later read returns
+    private Instant now() {
+        return clock.instant().truncatedTo(ChronoUnit.MICROS);
     }
 
     private Task findTask(Long id, Long establishmentId) {
