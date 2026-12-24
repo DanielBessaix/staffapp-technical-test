@@ -8,13 +8,13 @@ instructions, while keeping each campsite's tasks invisible to the others.
 ## ADDED Requirements
 
 ### Requirement: Plan a cleaning task
-`POST /api/cleaning-tasks` with `roomId`, `date` (ISO day), optional `assigneeId` and optional `comment` (max 500
+`POST /api/tasks` with `roomId`, `date` (ISO day), optional `assigneeId` and optional `comment` (max 500
 characters) SHALL create a task of the current establishment with status `TODO` and answer `201 Created` with a
 `Location` header and the task. Only MANAGER is allowed.
 
 #### Scenario: Manager plans an unassigned task
 - **WHEN** marc (MANAGER, establishment 1) posts `{ "roomId": 1, "date": "<today>", "comment": "check the terrace" }`
-- **THEN** the API answers `201 Created` with status `TODO`, no assignee, the comment, and `Location: /api/cleaning-tasks/{id}`
+- **THEN** the API answers `201 Created` with status `TODO`, no assignee, the comment, and `Location: /api/tasks/{id}`
 
 #### Scenario: Manager plans and assigns right away
 - **WHEN** marc posts `{ "roomId": 2, "date": "<tomorrow>", "assigneeId": 1 }` (alice)
@@ -25,11 +25,11 @@ Planning a task or changing its assignee SHALL be rejected with `403 Forbidden` 
 written.
 
 #### Scenario: Staff tries to plan
-- **WHEN** alice (STAFF) posts a valid task to `POST /api/cleaning-tasks`
+- **WHEN** alice (STAFF) posts a valid task to `POST /api/tasks`
 - **THEN** the API answers `403 Forbidden` and no task is created
 
 #### Scenario: Staff tries to assign
-- **WHEN** alice (STAFF) calls `PUT /api/cleaning-tasks/{id}/assignee` on a task of establishment 1
+- **WHEN** alice (STAFF) calls `PUT /api/tasks/{id}/assignee` on a task of establishment 1
 - **THEN** the API answers `403 Forbidden` and the assignee is unchanged
 
 ### Requirement: Planning input is validated
@@ -78,7 +78,7 @@ A room SHALL NOT have two open (`TODO` or `IN_PROGRESS`) tasks for the same day.
 - **THEN** the API answers `201 Created`
 
 ### Requirement: Assign a task later
-`PUT /api/cleaning-tasks/{id}/assignee` with `{ "assigneeId": <id or null> }` SHALL set, replace or remove the
+`PUT /api/tasks/{id}/assignee` with `{ "assigneeId": <id or null> }` SHALL set, replace or remove the
 assignee of a `TODO` task of the current establishment and answer `200 OK` with the task. Only MANAGER is allowed. A
 task that is not `TODO` MUST answer `409 Conflict`.
 
@@ -99,7 +99,7 @@ task that is not `TODO` MUST answer `409 Conflict`.
 - **THEN** the API answers `404 Not Found` and the task is unchanged
 
 ### Requirement: Read a task of the current establishment
-`GET /api/cleaning-tasks/{id}` SHALL answer `200 OK` with the task (id, room id and number, date, status, assignee id
+`GET /api/tasks/{id}` SHALL answer `200 OK` with the task (id, room id and number, date, status, assignee id
 and first name, comment, creation time) for STAFF and MANAGER of its establishment, and `404 Not Found` otherwise.
 
 #### Scenario: Staff reads a task of their campsite

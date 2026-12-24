@@ -11,9 +11,9 @@ trustworthy.
 
 - New cleaning task resource: a room of the current establishment, a planned day, an optional assignee, an optional
   comment, a status (`TODO`, `IN_PROGRESS`, `DONE`) created as `TODO`.
-- `POST /api/cleaning-tasks` (MANAGER only) plans a task, with or without an assignee.
-- `PUT /api/cleaning-tasks/{id}/assignee` (MANAGER only) assigns, reassigns or unassigns a task that is still `TODO`.
-- `GET /api/cleaning-tasks/{id}` (STAFF and MANAGER) reads one task of the current establishment.
+- `POST /api/tasks` (MANAGER only) plans a task, with or without an assignee.
+- `PUT /api/tasks/{id}/assignee` (MANAGER only) assigns, reassigns or unassigns a task that is still `TODO`.
+- `GET /api/tasks/{id}` (STAFF and MANAGER) reads one task of the current establishment.
 - Rule "never two open tasks on the same accommodation", interpreted as one open (`TODO` or `IN_PROGRESS`) task per
   room **per day**, enforced by the database; a duplicate answers 409.
 - New Flyway migration for the table, constraints and indexes.

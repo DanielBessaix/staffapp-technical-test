@@ -1,0 +1,111 @@
+package com.staffapp.housekeeping.task;
+
+import com.staffapp.housekeeping.establishment.Establishment;
+import com.staffapp.housekeeping.room.Room;
+import com.staffapp.housekeeping.staff.Staff;
+import jakarta.persistence.Entity;
+import jakarta.persistence.EnumType;
+import jakarta.persistence.Enumerated;
+import jakarta.persistence.FetchType;
+import jakarta.persistence.GeneratedValue;
+import jakarta.persistence.GenerationType;
+import jakarta.persistence.Id;
+import jakarta.persistence.ManyToOne;
+import jakarta.persistence.Table;
+import java.time.Instant;
+import java.time.LocalDate;
+
+/**
+ * The cleaning of a room planned for a day. A room has at most one open ({@code TODO} or {@code IN_PROGRESS}) task
+ * per day, enforced by the {@code uk_tasks_open_room_day} index.
+ */
+@Entity
+@Table(name = "tasks")
+public class Task {
+
+    /** Name of the partial unique index allowing one open task per room and day. */
+    public static final String OPEN_TASK_PER_ROOM_AND_DAY = "uk_tasks_open_room_day";
+
+    @Id
+    @GeneratedValue(strategy = GenerationType.IDENTITY)
+    private Long id;
+
+    @ManyToOne(fetch = FetchType.LAZY, optional = false)
+    private Establishment establishment;
+
+    @ManyToOne(fetch = FetchType.LAZY, optional = false)
+    private Room room;
+
+    @ManyToOne(fetch = FetchType.LAZY)
+    private Staff assignee;
+
+    private LocalDate scheduledOn;
+
+    @Enumerated(EnumType.STRING)
+    private TaskStatus status;
+
+    private String comment;
+
+    private Instant createdAt;
+
+    protected Task() {
+    }
+
+    /**
+     * Plans a {@code TODO} task in the room's establishment. The caller checks that the assignee, if any, belongs to
+     * the same establishment.
+     */
+    static Task plan(Room room, LocalDate scheduledOn, Staff assignee, String comment, Instant now) {
+        var task = new Task();
+        task.establishment = room.getEstablishment();
+        task.room = room;
+        task.assignee = assignee;
+        task.scheduledOn = scheduledOn;
+        task.status = TaskStatus.TODO;
+        task.comment = comment;
+        task.createdAt = now;
+        return task;
+    }
+
+    /**
+     * Sets, replaces or removes ({@code null}) the assignee. Only a task still to do can change hands.
+     */
+    void assignTo(Staff newAssignee) {
+        if (status != TaskStatus.TODO) {
+            throw new InvalidTaskStateException("Only a TODO task can be assigned, this one is " + status);
+        }
+        assignee = newAssignee;
+    }
+
+    public Long getId() {
+        return id;
+    }
+
+    public Establishment getEstablishment() {
+        return establishment;
+    }
+
+    public Room getRoom() {
+        return room;
+    }
+
+    public Staff getAssignee() {
+        return assignee;
+    }
+
+    public LocalDate getScheduledOn() {
+        return scheduledOn;
+    }
+
+    public TaskStatus getStatus() {
+        return status;
+    }
+
+    public String getComment() {
+        return comment;
+    }
+
+    public Instant getCreatedAt() {
+        return createdAt;
+    }
+}
